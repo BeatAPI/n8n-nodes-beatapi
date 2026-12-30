@@ -94,6 +94,8 @@ export class BeatApi implements INodeType {
 			{
 				displayName: 'Prompt',
 				name: 'prompt',
+				description:
+					'For chat, Prompt sets the entire messages array to a single user message. Any messages in Additional Parameters are ignored.',
 				type: 'string',
 				typeOptions: { rows: 4 },
 				required: true,

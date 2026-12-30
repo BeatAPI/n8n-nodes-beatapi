@@ -125,9 +125,27 @@ for (const item of [image, video]) {
 			const catalog = {
 				data: {
 					data: [
-						{ name, id: 'request-id', media_type: item.resource, availability: 'available' },
-						{ name, id: 'hidden', media_type: item.resource, availability: 'unavailable' },
-						{ name, id: 'wrong', media_type: 'audio', availability: 'available' },
+						{
+							name,
+							id: 'request-id',
+							media_type: item.resource,
+							availability: 'available',
+							input_modes: ['text', 'reference'],
+						},
+						{
+							name,
+							id: 'hidden',
+							media_type: item.resource,
+							availability: 'unavailable',
+							input_modes: ['text'],
+						},
+						{
+							name,
+							id: 'wrong',
+							media_type: 'audio',
+							availability: 'available',
+							input_modes: ['text'],
+						},
 					],
 				},
 			};
@@ -400,3 +418,127 @@ test('built metadata matches the package and exposes a searchable main node', ()
 	assert.deepEqual(pkg.n8n.credentials, ['dist/credentials/BeatApiApi.credentials.js']);
 	assert.deepEqual(Object.keys(pkg.dependencies ?? {}), []);
 });
+
+test('Chat menu excludes Anthropic and TTS while preserving unique chat IDs', async () => {
+	const { load } = setup(chat, [
+		{
+			data: [
+				{ id: 'claude-sonnet-5-5', owned_by: 'anthropic' },
+				{ id: 'gemini-3.8-flash-tts', owned_by: 'google' },
+				{ id: 'glm-5.3' },
+				{ id: 'glm-5.3' },
+				{ id: 'gemini-4-neon', owned_by: 'google' },
+				{ id: null },
+			],
+		},
+	]);
+	assert.deepEqual(
+		(await load()).map((o) => o.value),
+		['gemini-4-neon', 'glm-5.3'],
+	);
+});
+
+test('Video menu requires explicit text input capability', async () => {
+	const model = { name: 'Model', availability: 'available', media_type: 'video' };
+	const { load } = setup(video, [
+		{ data: { groups: [], currency: 'USD' } },
+		{
+			data: {
+				data: [
+					{ ...model, id: 'pixverse-v7', input_modes: ['reference'] },
+					{ ...model, id: 'missing' },
+					{ ...model, id: 'malformed', input_modes: 'text' },
+					{ ...model, id: 'seedance-2.6', input_modes: ['reference', 'text'] },
+				],
+			},
+		},
+	]);
+	assert.deepEqual(
+		(await load()).map((o) => o.value),
+		['seedance-2.6'],
+	);
+});
+
+test('Chat ignores additional messages and sends only the prompt', async () => {
+	const { run, calls } = setup(
+		{ ...chat, options: { parameters: { messages: [{ role: 'system', content: 'override' }] } } },
+		[{ choices: [] }],
+	);
+	await run();
+	assert.deepEqual(calls[0].body.messages, [{ role: 'user', content: chat.prompt }]);
+});
+
+function credentialUrl(baseUrl) {
+	const { Expression } = require('n8n-workflow');
+	const { Tournament } = require('@n8n/tournament');
+	Expression.registerLegacyEvaluator(Tournament);
+	return new Expression({}).resolveSimpleParameterValue(new BeatApiApi().test.request.baseURL, {
+		$credentials: { baseUrl },
+	});
+}
+
+test('credential expression trims valid gateways and preserves custom prefixes', async () => {
+	for (const base of [
+		api,
+		'https://api-asia.beatapi.io',
+		'https://gateway.example.com:8443/v1_proxy',
+		'https://example.org:65535/',
+	]) {
+		const input = '  ' + base + '  ';
+		assert.equal(credentialUrl(input), base);
+		const { run, calls } = setup(chat, [{ choices: [] }], { base: input });
+		await run();
+		assert.equal(
+			calls[0].url,
+			(base === api ? text : base.replace(/\/$/, '')) + '/v1/chat/completions',
+		);
+	}
+});
+
+for (const [reason, urls] of Object.entries({
+	'userinfo, query, fragment and whitespace': [
+		'https://alice@gateway.example',
+		'https://bob:pass@example.org',
+		'https://example.org?key=x',
+		'https://example.org/#x',
+		'https://exa mple.org',
+		'https://example.org/../admin',
+	],
+	'malformed hosts and ports': [
+		'https://..',
+		'https://.example.org',
+		'https://bad..example.org',
+		'https://-bad.example.org',
+		'https://bad-.example.org',
+		'https://example.org:65536',
+		'https://example.org:0',
+		'http://example.org',
+	],
+	'localhost and IP literals': [
+		'https://localhost',
+		'https://dev.localhost',
+		'https://127.0.0.1',
+		'https://169.254.169.254',
+		'https://127.1',
+		'https://[::1]',
+		'https://0x7f000001',
+		'https://2130706433',
+		'https://10.1.1.1',
+	],
+	'manually configured direct gateway': [
+		text,
+		text + '/',
+		text + ':443',
+		'https://DIRECT.beatapi.io/api',
+	],
+})) {
+	test('credential test, model loading and execution reject ' + reason, async () => {
+		for (const base of urls) {
+			assert.equal(credentialUrl(base), '', base);
+			const { run, load, calls } = setup(chat, [], { base });
+			await load();
+			await assert.rejects(run, /HTTPS/);
+			assert.equal(calls.length, 0, base);
+		}
+	});
+}

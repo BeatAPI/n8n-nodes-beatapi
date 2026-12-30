@@ -4,6 +4,7 @@ import type {
 	ICredentialType,
 	INodeProperties,
 } from 'n8n-workflow';
+import { gatewayPattern } from '../nodes/BeatApi/catalog';
 
 export class BeatApiApi implements ICredentialType {
 	name = 'beatApiApi';
@@ -29,7 +30,7 @@ export class BeatApiApi implements ICredentialType {
 			default: 'https://api.beatapi.io',
 			required: true,
 			description:
-				'Use only trusted HTTPS gateways. A custom URL handles all authenticated requests, including chat.',
+				'Keep the default for automatic chat routing. Do not enter direct.beatapi.io because it does not serve /v1/usage. A custom HTTPS gateway must use a trusted DNS name and handle all authenticated requests.',
 		},
 	];
 
@@ -40,7 +41,7 @@ export class BeatApiApi implements ICredentialType {
 
 	test: ICredentialTestRequest = {
 		request: {
-			baseURL: '={{ $credentials.baseUrl.startsWith("https://") ? $credentials.baseUrl : "" }}',
+			baseURL: `={{ ${gatewayPattern}.test($credentials.baseUrl.trim()) ? $credentials.baseUrl.trim() : "" }}`,
 			url: '/v1/usage',
 			method: 'GET',
 			disableFollowRedirect: true,

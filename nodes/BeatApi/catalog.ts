@@ -2,12 +2,32 @@ import type { ILoadOptionsFunctions, INodePropertyOptions } from 'n8n-workflow';
 
 const api = 'https://api.beatapi.io';
 
+// The credential evaluator cannot construct URL objects. Share a strict HTTPS
+// allowlist with it, admitting DNS names only (no IP literals or localhost).
+export const gatewayPattern = new RegExp(
+	[
+		/^https:\/\/(?!direct\.beatapi\.io(?:[/:]|$))/, // Chat routes here automatically.
+		/(?=[^/:]{1,253}(?:[/:]|$))/, // Total hostname length.
+		/(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+/, // DNS labels.
+		/(?!localhost(?:[/:]|$))[a-z][a-z0-9-]{0,61}[a-z0-9]/, // Non-numeric suffix.
+		/(?::(?:[1-9]\d{0,3}|[1-5]\d{4}|6[0-4]\d{3}|65[0-4]\d{2}|655[0-2]\d|6553[0-5]))?/, // 1–65535.
+		/(?:\/[a-z0-9_-]+)*\/?$/, // Optional gateway prefix.
+	]
+		.map((part) => part.source)
+		.join(''),
+	'i',
+);
+
 export function baseUrl(base: string, chat: boolean): string {
-	const url = base.trim().replace(/\/+$/, '');
-	if (!/^https:\/\/[a-z0-9.-]+(?::\d+)?(?:\/[a-z0-9_-]+)*$/i.test(url)) {
+	const url = base.trim();
+	if (!gatewayPattern.test(url)) return '';
+	try {
+		const parsed = new URL(url);
+		const normalized = parsed.origin + parsed.pathname.replace(/\/$/, '');
+		return chat && normalized === api ? 'https://direct.beatapi.io' : normalized;
+	} catch {
 		return '';
 	}
-	return chat && url === api ? 'https://direct.beatapi.io' : url;
 }
 
 export async function chatModels(this: ILoadOptionsFunctions): Promise<INodePropertyOptions[]> {
@@ -15,7 +35,7 @@ export async function chatModels(this: ILoadOptionsFunctions): Promise<INodeProp
 	const base = baseUrl(String(credentials.baseUrl), true);
 	if (base) {
 		try {
-			const response: { data: Array<{ id: string }> } =
+			const response: { data: Array<{ id: string; owned_by?: string }> } =
 				await this.helpers.httpRequestWithAuthentication.call(this, 'beatApiApi', {
 					method: 'GET',
 					url: base + '/v1/models',
@@ -23,7 +43,15 @@ export async function chatModels(this: ILoadOptionsFunctions): Promise<INodeProp
 					timeout: 10000,
 					disableFollowRedirect: true,
 				});
-			const ids = response.data.map((m) => m.id).filter((id) => typeof id === 'string' && id);
+			const ids = response.data
+				.filter(
+					(m) =>
+						m.owned_by !== 'anthropic' &&
+						typeof m.id === 'string' &&
+						m.id &&
+						!m.id.endsWith('-tts'),
+				)
+				.map((m) => m.id);
 			if (ids.length) return [...new Set(ids)].sort().map((id) => ({ name: id, value: id }));
 		} catch {
 			// An unavailable catalog should not prevent manual selection.
@@ -38,7 +66,13 @@ type Group = {
 	model: string;
 	specs: Array<{ spec: string; beatapiUsd: number }>;
 };
-type Model = { id: string; name: string; media_type: string; availability: string };
+type Model = {
+	id: string;
+	name: string;
+	media_type: string;
+	input_modes?: string[];
+	availability: string;
+};
 
 const fallback = {
 	image: ['nano-banana-2', 'gpt-image-2', 'mj-v9'],
@@ -71,6 +105,8 @@ export async function mediaModels(
 				(m) =>
 					m.media_type === kind &&
 					m.availability === 'available' &&
+					Array.isArray(m.input_modes) &&
+					m.input_modes.includes('text') &&
 					typeof m.id === 'string' &&
 					m.id,
 			)

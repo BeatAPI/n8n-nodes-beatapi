@@ -15,7 +15,7 @@ Turn a web search into a brief, then generate a product image or video. Use one 
 
 1. For local development, run `npm ci --ignore-scripts`, `npm test` and `npm run dev` with Node.js 24. After the npm release, self-hosted n8n admins can install `n8n-nodes-beatapi` under **Settings → Community nodes**.
 2. Create an API key at [BeatAPI](https://beatapi.io). Add the **BeatAPI** node, create its credential and paste the key without the Bearer prefix. The connection test reads `GET /v1/usage`.
-3. Leave **Base URL** at its default. Chat uses BeatAPI’s direct text gateway. A custom HTTPS gateway receives the key for all authenticated requests, so use only a gateway you trust.
+3. Leave **Base URL** at its default. Chat routes automatically to the direct text gateway. Do not enter `direct.beatapi.io` here because it lacks the usage endpoint. For a custom gateway, use a trusted HTTPS domain that handles all authenticated requests. IP addresses and localhost are blocked.
 
 ## Try a workflow
 
@@ -28,6 +28,8 @@ Connect **Manual Trigger → BeatAPI (Data API) → BeatAPI (Chat / LLM)**. Sele
 | `/v1/seo/domain-rating` | `{"domain":"example.com"}` |
 
 In Chat, select a model and switch **Prompt** to expression mode. Enter `{{ 'Summarize these results in three bullets: ' + JSON.stringify($json) }}`. Run once and inspect the reply. API calls may incur charges.
+
+**Prompt** supplies the entire `messages` array as one user message. Chat ignores any `messages` in **Additional Parameters**.
 
 For a visual, select **Image → Generate**, choose a model and enter a prompt. Under **Options → Additional Parameters**, supply model-specific settings such as `{"aspect_ratio":"16:9"}`. The media menu combines the public pricing and model catalogs without sending your key. Each label shows one example specification. Different inputs can change the cost. If discovery fails, a short list appears without prices. You can also enter a model ID using an expression.
 
