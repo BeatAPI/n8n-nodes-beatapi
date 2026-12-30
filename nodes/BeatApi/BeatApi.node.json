@@ -1,0 +1,11 @@
+{
+	"node": "n8n-nodes-beatapi.beatApi",
+	"nodeVersion": "1.0",
+	"codexVersion": "1.0",
+	"categories": ["AI", "Data & Storage"],
+	"subcategories": {"AI": ["Root Nodes", "Tools"]},
+	"resources": {
+		"credentialDocumentation": [{"url": "https://beatapi.io/docs"}],
+		"primaryDocumentation": [{"url": "https://beatapi.io/docs"}]
+	}
+}
