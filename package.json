@@ -1,14 +1,20 @@
 {
 	"name": "n8n-nodes-beatapi",
-	"version": "0.1.0",
-	"description": "Chat with language models, generate images and videos, and query social, web and SEO data with BeatAPI in n8n.",
+	"version": "0.1.1",
+	"description": "Official BeatAPI n8n community node for OpenAI-compatible LLM chat, image and video generation, and social, web, and SEO data APIs with one API key.",
 	"keywords": [
 		"n8n-community-node-package",
 		"beatapi",
+		"ai-agent",
 		"llm",
-		"image",
-		"video",
-		"seo"
+		"openai-compatible",
+		"image-generation",
+		"video-generation",
+		"text-to-video",
+		"social-data",
+		"web-search",
+		"seo",
+		"multimodal"
 	],
 	"author": {
 		"name": "BeatAPI",
